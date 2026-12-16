@@ -63,7 +63,7 @@ To run the tests (no API key needed): `uv run test_scenarios.py`
 1. Push the project to GitHub.
 2. On Render, choose New > Web Service and connect the repository.
 3. Set the runtime to Python 3.
-4. Build command: `pip install -r requirements.txt`
+4. Build command: `uv sync --frozen`
 5. Start command: `uvicorn server:app --host 0.0.0.0 --port $PORT`
 6. Pick the Free instance type.
 7. Add environment variables `GROQ_API_KEY` (your key) and `PYTHON_VERSION` (`3.14.3`).
