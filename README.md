@@ -1,4 +1,4 @@
-# Restaurant AI Agent
+# Restaurant Management AI Agent
 
 This is a small restaurant ordering system I built with LangGraph. You type an order the way you would say it ("2 butter naan"), and the agent works out the dish and quantity, checks the stock, "cooks" it and "serves" it. There is a simple web page on top, so you don't need the terminal to use it.
 
