@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Restaurant AI Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--leaf:#14523f;--turmeric:#f2b32c;--tile:#eef3ef;--card:#fff;--ink:#17221d}
+*{box-sizing:border-box}body{margin:0;background:var(--tile);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+header{background:var(--leaf);color:#fff;padding:20px 24px}h1{margin:0;font-size:2rem}h2{color:var(--leaf);margin:24px 0 8px}
+main{display:grid;grid-template-columns:1fr 380px;gap:24px;max-width:1100px;margin:auto;padding:0 16px 24px}
+.dish{display:flex;gap:12px;width:100%;padding:10px 4px;border:0;border-bottom:1px dashed #9bb3a7;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dish span:first-child{flex:1}.dish small{width:70px;text-align:right}.dish:disabled{opacity:.4}
+aside{position:sticky;top:16px;align-self:start;margin-top:24px;background:var(--card);border-top:8px solid var(--turmeric);padding:16px}
+#steps{display:flex;gap:4px;padding:0;list-style:none;font-size:.8rem}#steps li{flex:1;border-top:5px solid #cdd9d2;padding-top:4px}#steps li.on{border-color:var(--leaf);font-weight:800}#steps li.bad{border-color:#b3372b}
+#log{height:300px;overflow:auto}#log p{margin:6px 0;padding:6px 10px;background:var(--tile)}#log p.me{background:#fdecc0;margin-left:40px}
+input{width:100%;padding:10px;font:inherit;border:2px solid var(--leaf)}
+.btn{margin:8px 8px 0 0;padding:8px 14px;border:0;background:var(--leaf);color:#fff;font:inherit;cursor:pointer}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{position:static;grid-row:1}}
+</style></head><body>
+<header><h1>Restaurant AI Agent</h1>Tap a dish or type what you’d like. One dish per order.</header>
+<main><section id="menu"></section><aside>
+<ol id="steps"><li>Confirmed</li><li>Cooking</li><li>Serving</li><li>Done</li></ol>
+<div id="log" aria-live="polite"></div>
+<input id="text" placeholder="2 butter naan" aria-label="Your order">
+<button class="btn" id="send">Place order</button><span id="choices" hidden><button class="btn" id="accept">Accept available</button><button class="btn" id="cancel">Cancel</button></span>
+</aside></main>
+<script>
+const $=id=>document.getElementById(id);
+let thread=null,waiting=false,seen=0,busy=false;
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function say(t,cls){$('log').append(el('p',t,cls));$('log').scrollTop=1e6}
+function step(n,bad){[...$('steps').children].forEach((li,i)=>li.className=i<n?'on':i===n&&bad?'bad':'')}
+async function loadMenu(){
+  const data=await (await fetch('/api/menu')).json();$('menu').replaceChildren();
+  for(const [cat,items] of Object.entries(data)){
+    $('menu').append(el('h2',cat));
+    for(const d of items){
+      const b=el('button','','dish');b.disabled=!d.stock;
+      b.append(el('span',d.name),el('span','₹'+d.price),el('small',d.stock?d.stock+' left':'Sold out'));
+      b.onclick=()=>{$('text').value='1 '+d.name;$('text').focus()};$('menu').append(b)}}}
+async function send(action){
+  const text=$('text').value.trim();
+  if(busy||(!text&&(!action||action==='new')))return;
+  busy=true;$('send').disabled=true;
+  if(!waiting){$('log').replaceChildren();seen=0;thread=null;step(0)}
+  if(!action||action==='new')say(text,'me');
+  try{
+    const r=await fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,thread_id:thread,action})});
+    const d=await r.json();
+    if(!r.ok){waiting=false;throw new Error(d.detail)}
+    thread=d.thread_id;waiting=d.waiting;$('text').value='';$('choices').hidden=true;
+    let stage=0;
+    for(const m of d.messages.slice(seen)){
+      await new Promise(f=>setTimeout(f,600));say(m);
+      if(/^Proceeding|full order/.test(m))stage=1;
+      if(/cooked|Cooking/.test(m))stage=2;
+      if(/cooked and ready|Serving/.test(m))stage=3;
+      if(/served/.test(m))stage=4;
+      step(stage,/failed/.test(m))}
+    seen=d.messages.length;
+    if(d.final_result==='not_completed'&&!waiting)step(Math.max(stage-1,0),true);
+    if(d.total)say('Total: ₹'+d.total);
+    $('choices').hidden=!waiting;$('accept').hidden=d.status!=='partial';
+    await loadMenu();
+  }catch(e){say(e.message);$('choices').hidden=!waiting}
+  busy=false;$('send').disabled=false;$('send').textContent=waiting?'Order this instead':'Place order'}
+$('send').onclick=()=>send(waiting?'new':null);
+$('text').onkeydown=e=>{if(e.key==='Enter')$('send').click()};
+$('accept').onclick=()=>send('accept');$('cancel').onclick=()=>send('cancel');
+loadMenu();
+</script></body></html>
